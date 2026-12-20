@@ -63,6 +63,9 @@ Without `-Path`, it reads the SQL from the pipeline.
 It works with PowerShell 7 and Windows PowerShell 5.1.
 Use PowerShell 7 for the piping and redirection examples: Windows PowerShell 5.1 does not keep UTF-8 there (it writes `>` files as UTF-16 and pipes text to programs as ASCII).
 
+Creating or changing tables needs the database's admin login, both locally (`sgrdbuser`) and on the web hoster.
+The PHP code only has read-write and read-only logins, which cannot change tables (see [../../docker/README.md](../../docker/README.md#database-logins)).
+
 Examples, from the repository root, with the [docker setup](../../docker/README.md) running:
 
 ```powershell

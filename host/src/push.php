@@ -96,7 +96,7 @@ if ($message !== null) {
 // --- store event ----------------------------------------------------------
 
 try {
-    $pdo = connectDb($config);
+    $pdo = connectDb($config, 'write');
 
     $pdo->beginTransaction();
 

@@ -95,7 +95,7 @@ $now = getNowParam();
 // --- query signals --------------------------------------------------------
 
 try {
-    $pdo = connectDb($config);
+    $pdo = connectDb($config, 'read');
 
     // Keyset pagination: continue after the given slug, fetch one more to know if there is a next page
     $sql = "SELECT slug, name, " . EVALUATION_COLUMNS . "

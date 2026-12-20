@@ -86,14 +86,26 @@ function loadConfig(): array
     return $config;
 }
 
-/** Connects to the configured database; throws PDOException on failure */
-function connectDb(array $config): PDO
+/**
+ * Connects to the configured database with the login for $access, 'read' or 'write'.
+ * Reading falls back to the 'write' login if no 'read' login is configured.
+ * Throws PDOException on failure, RuntimeException if the login is not configured.
+ */
+function connectDb(array $config, string $access): PDO
 {
     $db = $config['db'];
+    $login = match ($access) {
+        'write' => $db['write'] ?? null,
+        'read'  => $db['read'] ?? $db['write'] ?? null,
+        default => throw new InvalidArgumentException("unknown database access '$access'"),
+    };
+    if (!is_array($login) || !is_string($login['user'] ?? null) || !is_string($login['password'] ?? null)) {
+        throw new RuntimeException("no database login for '$access' in the configuration");
+    }
     return new PDO(
         "mysql:host={$db['host']};port={$db['port']};dbname={$db['name']};charset=utf8mb4",
-        $db['user'],
-        $db['password'],
+        $login['user'],
+        $login['password'],
         [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_EMULATE_PREPARES => false,

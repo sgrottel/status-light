@@ -22,6 +22,10 @@ services:
       MYSQL_USER: ${MYSQL_USER}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
       MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_WRITE_USER: ${MYSQL_WRITE_USER}
+      MYSQL_WRITE_PASSWORD: ${MYSQL_WRITE_PASSWORD}
+      MYSQL_READ_USER: ${MYSQL_READ_USER}
+      MYSQL_READ_PASSWORD: ${MYSQL_READ_PASSWORD}
     command: ['--character-set-server=utf8mb4', '--collation-server=utf8mb4_general_ci']
     healthcheck:
       test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
@@ -31,6 +35,7 @@ services:
     volumes:
       - './dbdata:/var/lib/mysql'
       - './dblog:/var/log/mysql'
+      - './mysql-init:/docker-entrypoint-initdb.d:ro'
 
   phpmyadmin:
     image: phpmyadmin/phpmyadmin

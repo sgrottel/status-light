@@ -38,7 +38,7 @@ $tableSignals = $config['tables']['signals'];
 $now = getNowParam();
 
 try {
-    $pdo = connectDb($config);
+    $pdo = connectDb($config, 'read');
     $rows = $pdo->query("SELECT " . EVALUATION_COLUMNS . " FROM $tableSignals WHERE enabled = 1")
         ->fetchAll(PDO::FETCH_ASSOC);
 

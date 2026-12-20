@@ -4,11 +4,21 @@
 // The values below match the local docker test setup (see docker/.env).
 return [
     'db' => [
-        'host'     => 'mysql',
-        'port'     => 3306,
-        'name'     => 'statuslight',
-        'user'     => 'sgrdbuser',
-        'password' => 'sgrdbpassword',
+        'host' => 'mysql',
+        'port' => 3306,
+        'name' => 'statuslight',
+        // Login with SELECT, INSERT, UPDATE, DELETE; used by push.php
+        'write' => [
+            'user'     => 'statuslight_rw',
+            'password' => 'statuslight_rw_password',
+        ],
+        // Login with SELECT only; used by view.php and counts.php.
+        // Optional: if missing, the 'write' login is used for reading, too.
+        'read' => [
+            'user'     => 'statuslight_ro',
+            'password' => 'statuslight_ro_password',
+        ],
+        // No admin login here: creating and changing tables is done by hand, see host/sql/README.md
     ],
     // Prefix of all database table names. Letters, digits and underscores only.
     // Must match the prefix used when creating the tables from host/sql/schema.sql.

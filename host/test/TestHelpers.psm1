@@ -1,18 +1,53 @@
 # Shared helpers for the Status Light test scripts.
 # Tests run against the local docker setup (see docker/README.md), which must be running.
 # They reset the tables in the configured database: never point them at production data!
+#
+# Database logins:
+#   admin (MYSQL_USER in docker/.env)       test setup and reset, like phpMyAdmin with the admin login
+#   read / write (host/src/inc/config.php)  used by the PHP code; checked by dbaccess.ps1
 
 $script:BaseUrl = 'http://localhost:48100'
 $script:DbContainer = 'sgr-statuslight-mysql'
 $script:WebContainer = 'sgr-statuslight-httpd'
 $script:SqlDir = Join-Path $PSScriptRoot '..\sql'
-$script:ConfigFile = Join-Path $PSScriptRoot '..\src\inc\config.php'
+$script:DockerEnvFile = Join-Path $PSScriptRoot '..\..\docker\.env'
 
-function Get-ConfigValue([string]$Key) {
-    $text = Get-Content -LiteralPath $script:ConfigFile -Raw -Encoding UTF8
-    $match = [regex]::Match($text, "'$Key'\s*=>\s*'([^']*)'")
-    if (-not $match.Success) { throw "'$Key' not found in $($script:ConfigFile)" }
-    $match.Groups[1].Value
+<#
+.SYNOPSIS
+Returns the values of docker/.env as hashtable.
+#>
+function Get-DockerEnv {
+    $values = @{}
+    foreach ($line in Get-Content -LiteralPath $script:DockerEnvFile -Encoding UTF8) {
+        if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$') {
+            $values[$Matches[1]] = $Matches[2]
+        }
+    }
+    $values
+}
+
+<#
+.SYNOPSIS
+Returns the PHP configuration, host/src/inc/config.php, as hashtable.
+It is evaluated by PHP in the web server container, exactly as the endpoints see it.
+#>
+function Get-AppConfig {
+    $json = docker exec $script:WebContainer php -r 'echo json_encode(require "/var/www/html/inc/config.php");'
+    if ($LASTEXITCODE -ne 0) { throw "reading config.php failed: $json" }
+    $json | ConvertFrom-Json -AsHashtable
+}
+
+<#
+.SYNOPSIS
+Returns user, password and database name of a login: 'admin', 'read' or 'write'.
+#>
+function Get-DbLogin([ValidateSet('admin', 'read', 'write')][string]$Login = 'admin') {
+    $env = Get-DockerEnv
+    if ($Login -eq 'admin') {
+        return @{ User = $env.MYSQL_USER; Password = $env.MYSQL_PASSWORD; Database = $env.MYSQL_DATABASE }
+    }
+    $db = (Get-AppConfig).db
+    @{ User = $db[$Login].user; Password = $db[$Login].password; Database = $db.name }
 }
 
 # --- test run bookkeeping ---------------------------------------------------
@@ -152,14 +187,16 @@ function Assert-Response($Response, [int]$StatusCode) {
 .SYNOPSIS
 Runs SQL in the test database and returns the result rows as tab-separated strings, without header.
 {prefix} in the SQL is replaced with the configured table prefix.
+Uses the admin login, unless another is given. Throws if the SQL fails, with the error in the message.
 #>
-function Invoke-Sql([string]$Sql) {
+function Invoke-Sql([string]$Sql, [ValidateSet('admin', 'read', 'write')][string]$Login = 'admin') {
     $render = Join-Path $script:SqlDir 'render.ps1'
+    $db = Get-DbLogin $Login
     $previousEncoding = [Console]::OutputEncoding
     [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
     try {
         $rows = $Sql | & $render | docker exec -i $script:DbContainer mariadb -N -B `
-            "-u$(Get-ConfigValue 'user')" "-p$(Get-ConfigValue 'password')" (Get-ConfigValue 'name') 2>&1
+            "-u$($db.User)" "-p$($db.Password)" $db.Database 2>&1
         if ($LASTEXITCODE -ne 0) { throw "SQL failed: $rows" }
         $rows
     } finally {
@@ -169,13 +206,13 @@ function Invoke-Sql([string]$Sql) {
 
 <#
 .SYNOPSIS
-Resets the tables to the defined state of host/sql/test-data.sql.
+Resets the tables to the defined state of host/sql/test-data.sql, using the admin login.
 #>
 function Reset-TestData {
     $render = Join-Path $script:SqlDir 'render.ps1'
+    $db = Get-DbLogin 'admin'
     $output = & $render (Join-Path $script:SqlDir 'test-data.sql') |
-        docker exec -i $script:DbContainer mariadb `
-            "-u$(Get-ConfigValue 'user')" "-p$(Get-ConfigValue 'password')" (Get-ConfigValue 'name') 2>&1
+        docker exec -i $script:DbContainer mariadb "-u$($db.User)" "-p$($db.Password)" $db.Database 2>&1
     if ($LASTEXITCODE -ne 0) { throw "resetting test data failed: $output" }
 }
 
@@ -194,4 +231,5 @@ function Get-PushLog([datetime]$Since) {
 
 Export-ModuleMember -Function New-TestRun, Test-Case, Complete-TestRun,
     Assert-Equal, Assert-Match, Assert-True, Assert-TestEnvironment, Assert-Response,
-    Invoke-Api, Invoke-Push, Invoke-Sql, Reset-TestData, Get-PushLog
+    Invoke-Api, Invoke-Push, Invoke-Sql, Reset-TestData, Get-PushLog,
+    Get-DockerEnv, Get-AppConfig, Get-DbLogin
