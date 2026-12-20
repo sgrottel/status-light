@@ -7,6 +7,9 @@ return [
         'host' => 'mysql',
         'port' => 3306,
         'name' => 'statuslight',
+        // Optional: CA certificate (PEM file) to connect with SSL and verify the server certificate.
+        // Leave it out for an unencrypted connection, like in the local docker test setup.
+        // Example for the hoster's database: 'ssl_ca' => __DIR__ . '/sqlca.pem',
         // Login with SELECT, INSERT, UPDATE, DELETE; used by push.php
         'write' => [
             'user'     => 'statuslight_rw',

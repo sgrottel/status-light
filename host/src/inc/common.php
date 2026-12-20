@@ -89,7 +89,8 @@ function loadConfig(): array
 /**
  * Connects to the configured database with the login for $access, 'read' or 'write'.
  * Reading falls back to the 'write' login if no 'read' login is configured.
- * Throws PDOException on failure, RuntimeException if the login is not configured.
+ * If 'ssl_ca' is configured, the connection is encrypted and the server certificate is verified against that CA.
+ * Throws PDOException on failure, RuntimeException if the login is not configured or the CA file is missing.
  */
 function connectDb(array $config, string $access): PDO
 {
@@ -102,13 +103,22 @@ function connectDb(array $config, string $access): PDO
     if (!is_array($login) || !is_string($login['user'] ?? null) || !is_string($login['password'] ?? null)) {
         throw new RuntimeException("no database login for '$access' in the configuration");
     }
+    $options = [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_EMULATE_PREPARES => false,
+    ];
+    $sslCa = $db['ssl_ca'] ?? null;
+    if ($sslCa !== null) {
+        if (!is_string($sslCa) || !is_file($sslCa)) {
+            throw new RuntimeException('database ssl_ca file ' . var_export($sslCa, true) . ' not found');
+        }
+        $options[PDO::MYSQL_ATTR_SSL_CA] = $sslCa;
+        $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = true;
+    }
     return new PDO(
         "mysql:host={$db['host']};port={$db['port']};dbname={$db['name']};charset=utf8mb4",
         $login['user'],
         $login['password'],
-        [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_EMULATE_PREPARES => false,
-        ]
+        $options
     );
 }

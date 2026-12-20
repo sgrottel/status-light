@@ -130,6 +130,12 @@ function Assert-TestEnvironment {
             throw "container $container is not running; start the docker setup first (see docker/README.md)"
         }
     }
+    # The tests write test data through the API: never run them against another database
+    $db = (Get-AppConfig).db
+    $dbName = (Get-DockerEnv)['MYSQL_DATABASE']
+    if ($db.host -ne 'mysql' -or $db.name -ne $dbName) {
+        throw "config.php uses database '$($db.name)' on '$($db.host)', not the local test database '$dbName' on 'mysql'; tests refused"
+    }
 }
 
 # --- HTTP -------------------------------------------------------------------------

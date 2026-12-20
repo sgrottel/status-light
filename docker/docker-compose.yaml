@@ -49,3 +49,9 @@ services:
       PMA_PASSWORD: ${MYSQL_ROOT_PASSWORD}
     ports:
       - '127.0.0.1:48180:80'
+
+# IPv6 lets the web container reach the hoster's database over IPv6 for dev testing with config.php
+# pointing there (see README.md). The local test setup does not depend on it.
+networks:
+  default:
+    enable_ipv6: true

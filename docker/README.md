@@ -39,3 +39,15 @@ For a database created before this script existed, run it once by hand:
 ```powershell
 docker exec sgr-statuslight-mysql sh /docker-entrypoint-initdb.d/10-app-users.sh
 ```
+
+## Testing with the Online Database
+
+The web container can also use the hoster's database: point `host/src/inc/config.php` to it,
+with `'ssl_ca'` set to the hoster's CA certificate if the database requires SSL (see
+[config.example.php](../host/src/inc/config.example.php)).
+
+The docker network has IPv6 enabled, and the web container prefers IPv6 for outgoing connections
+(see [httpd/gai.conf](./httpd/gai.conf)). The hoster's firewall blocks an IP address after repeated
+failed logins; over IPv6, a blocked IPv4 address does not stop the dev testing.
+
+The automated tests refuse to run while `config.php` points to any database but the local one.
