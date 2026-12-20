@@ -29,6 +29,30 @@ function q(string $value): string
     return '"' . addcslashes(substr($value, 0, 64), "\0..\37\"\\\177") . '"';
 }
 
+/** Returns the string value of a GET parameter, or null if absent or empty; rejects non-string values with 400 */
+function getParam(string $name): ?string
+{
+    if (!isset($_GET[$name])) {
+        return null;
+    }
+    if (!is_string($_GET[$name])) {
+        respond(400, "invalid parameter \"$name\"");
+    }
+    return $_GET[$name] === '' ? null : $_GET[$name];
+}
+
+/**
+ * Ends the request with status 200 and $data as JSON body.
+ * Throws JsonException if $data cannot be encoded; nothing is sent then.
+ */
+function respondJson(array $data): never
+{
+    $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    header('Content-Type: application/json; charset=utf-8');
+    echo $json;
+    exit;
+}
+
 /** Ends the request with 405 unless it uses the given HTTP method */
 function requireMethod(string $method): void
 {

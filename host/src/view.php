@@ -51,6 +51,7 @@
 declare(strict_types=1);
 
 require __DIR__ . '/inc/common.php';
+require __DIR__ . '/inc/signals.php';
 
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 1000;
@@ -58,58 +59,6 @@ const MAX_LIMIT = 1000;
 // Access token, required in the request header X-Status-Light-Token.
 // Hard coded for now; to be moved into the configuration.
 const VIEW_TOKEN = '80c3cba16af75c7c2f9e2a70c0efb7ea37c18c916b23848f';
-
-const TIME_FORMAT = 'Y-m-d\TH:i:s.v\Z';
-const DB_TIME_FORMAT = 'Y-m-d H:i:s.v';
-
-/** Returns the string value of a GET parameter, or null if absent or empty; rejects non-string values */
-function getParam(string $name): ?string
-{
-    if (!isset($_GET[$name])) {
-        return null;
-    }
-    if (!is_string($_GET[$name])) {
-        respond(400, "invalid parameter \"$name\"");
-    }
-    return $_GET[$name] === '' ? null : $_GET[$name];
-}
-
-/** Parses a DATETIME(3) value from the database, which is UTC */
-function parseDbTime(string $value): DateTimeImmutable
-{
-    $time = DateTimeImmutable::createFromFormat(DB_TIME_FORMAT, $value, new DateTimeZone('UTC'));
-    if ($time === false) {
-        // DATETIME values without fractional digits
-        $time = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $value, new DateTimeZone('UTC'));
-    }
-    if ($time === false) {
-        throw new RuntimeException("unexpected time value from database: $value");
-    }
-    return $time;
-}
-
-/**
- * Evaluates a signal's status at the time $now.
- * Returns [status, status_at], status_at being null if the signal never received an event.
- */
-function evaluateSignal(array $signal, DateTimeImmutable $now): array
-{
-    if ($signal['last_event_at'] === null) {
-        return [0, null];
-    }
-    $lastEventAt = parseDbTime($signal['last_event_at']);
-    foreach ([2, 1] as $n) {
-        $timeout = $signal["timeout{$n}_s"];
-        if ($timeout === null) {
-            continue;
-        }
-        $timeoutAt = $lastEventAt->modify('+' . (int)$timeout . ' seconds');
-        if ($now >= $timeoutAt) {
-            return [(int)$signal["timeout{$n}_status"], $timeoutAt];
-        }
-    }
-    return [(int)$signal['last_status'], $lastEventAt];
-}
 
 requireMethod('GET');
 
@@ -141,20 +90,7 @@ if ($after !== null && (!mb_check_encoding($after, 'UTF-8') || mb_strlen($after,
     respond(400, 'invalid parameter "after"');
 }
 
-$utc = new DateTimeZone('UTC');
-$nowText = getParam('now');
-if ($nowText === null) {
-    $now = new DateTimeImmutable('now', $utc);
-} else {
-    // ISO 8601 / RFC 3339 date and time, optional milliseconds, mandatory time zone
-    $valid = preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/D', $nowText) === 1;
-    $now = $valid ? date_create_immutable($nowText) : false;
-    $errors = DateTimeImmutable::getLastErrors();
-    if ($now === false || ($errors !== false && $errors['warning_count'] > 0)) {
-        respond(400, 'invalid parameter "now" ' . q($nowText) . ', expected e.g. 2026-12-24T18:00:00Z');
-    }
-    $now = $now->setTimezone($utc);
-}
+$now = getNowParam();
 
 // --- query signals --------------------------------------------------------
 
@@ -162,8 +98,7 @@ try {
     $pdo = connectDb($config);
 
     // Keyset pagination: continue after the given slug, fetch one more to know if there is a next page
-    $sql = "SELECT slug, name, last_status, last_event_at,
-                   timeout1_s, timeout1_status, timeout2_s, timeout2_status
+    $sql = "SELECT slug, name, " . EVALUATION_COLUMNS . "
             FROM $tableSignals
             WHERE enabled = 1" . ($after !== null ? ' AND slug > :after' : '') . "
             ORDER BY slug
@@ -190,17 +125,11 @@ try {
         ];
     }
 
-    $json = json_encode(
-        [
-            'now'     => $now->format(TIME_FORMAT),
-            'signals' => $signals,
-            'next'    => $hasMore ? end($signals)['slug'] : null,
-        ],
-        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
-    );
+    respondJson([
+        'now'     => $now->format(TIME_FORMAT),
+        'signals' => $signals,
+        'next'    => $hasMore ? end($signals)['slug'] : null,
+    ]);
 } catch (Throwable $e) {
     respond(500, 'failed to query signals: ' . get_class($e) . ': ' . $e->getMessage());
 }
-
-header('Content-Type: application/json; charset=utf-8');
-echo $json;
