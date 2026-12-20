@@ -35,6 +35,14 @@ VALUES
   Both are `NULL` to disable the timeout.
 * `timeout2_s`, `timeout2_status` -- a second, longer timeout. `timeout2_s` must be greater than `timeout1_s`, and requires `timeout1_s` to be set.
   Here: after 50 hours, the signal turns red.
+* `retention_s` -- events older than this many seconds are deleted. Defaults to `2419200` (4 weeks).
+* `max_events` -- at most this many of the signal's newest events are kept. Defaults to `1000`:
+  a bit more than 4 weeks of one event per hour (28 × 24 = 672), so for an hourly source `retention_s` applies first.
+  A source pushing more often, e.g. every 5 minutes, reaches `max_events` first (after about 3.5 days).
+  Either value can be `NULL` for no limit.
+
+Old events are deleted whenever the signal receives a new event (see [../src/push.php](../src/push.php)).
+A signal that no longer receives events keeps its last events, at most `max_events` of them.
 
 `last_status` and `last_event_at` are left at their defaults (`0` and `NULL`): the signal shows black until its source pushes the first event.
 

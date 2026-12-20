@@ -17,6 +17,9 @@
  *   405  method is not POST
  *   500  server or database error
  *
+ * After storing the event, the signal's old events are deleted according to
+ * its retention_s and max_events (see host/sql/README.md).
+ *
  * Errors are written to the web server's error log.
  *
  * Examples:
@@ -135,7 +138,8 @@ try {
 
     $pdo->beginTransaction();
 
-    $query = $pdo->prepare("SELECT id, push_token_hash FROM $tableSignals WHERE slug = ? FOR UPDATE");
+    $query = $pdo->prepare("SELECT id, push_token_hash, retention_s, max_events FROM $tableSignals
+                            WHERE slug = ? FOR UPDATE");
     $query->execute([$slug]);
     $signal = $query->fetch(PDO::FETCH_ASSOC);
 
@@ -157,6 +161,27 @@ try {
     $pdo->prepare("UPDATE $tableSignals SET last_status = ?, last_event_at = ?
                    WHERE id = ? AND (last_event_at IS NULL OR last_event_at <= ?)")
         ->execute([$status, $now, $signal['id'], $now]);
+
+    // Retention: delete this signal's events that are too old, or beyond the newest max_events
+    if ($signal['retention_s'] !== null) {
+        $pdo->prepare("DELETE FROM $tableEvents WHERE signal_id = ? AND received_at < ? - INTERVAL ? SECOND")
+            ->execute([$signal['id'], $now, (int)$signal['retention_s']]);
+    }
+    if ($signal['max_events'] !== null) {
+        // MariaDB has no DELETE ... OFFSET: find the oldest event to keep, then delete everything older.
+        // Ordered by (received_at, id), so events with equal times are counted exactly.
+        $query = $pdo->prepare("SELECT received_at, id FROM $tableEvents WHERE signal_id = ?
+                                ORDER BY received_at DESC, id DESC LIMIT 1 OFFSET ?");
+        $query->bindValue(1, $signal['id'], PDO::PARAM_INT);
+        $query->bindValue(2, (int)$signal['max_events'] - 1, PDO::PARAM_INT);
+        $query->execute();
+        $oldestKept = $query->fetch(PDO::FETCH_ASSOC);
+        if ($oldestKept !== false) {
+            $pdo->prepare("DELETE FROM $tableEvents WHERE signal_id = ?
+                           AND (received_at < ? OR (received_at = ? AND id < ?))")
+                ->execute([$signal['id'], $oldestKept['received_at'], $oldestKept['received_at'], $oldestKept['id']]);
+        }
+    }
 
     $pdo->commit();
 } catch (Throwable $e) {
