@@ -33,23 +33,7 @@
 
 declare(strict_types=1);
 
-header('Cache-Control: no-store');
-
-function respond(int $code, ?string $logMessage = null): never
-{
-    if ($logMessage !== null) {
-        $ip = $_SERVER['REMOTE_ADDR'] ?? '?';
-        error_log("status-light push: [$code] $logMessage (from $ip)");
-    }
-    http_response_code($code);
-    exit;
-}
-
-/** Quotes a client-supplied value for the log, escaping control characters */
-function q(string $value): string
-{
-    return '"' . addcslashes(substr($value, 0, 64), "\0..\37\"\\\177") . '"';
-}
+require __DIR__ . '/inc/common.php';
 
 /** Returns the string value of a POST field, or null if absent; rejects non-string values */
 function postField(string $name): ?string
@@ -63,25 +47,12 @@ function postField(string $name): ?string
     return $_POST[$name];
 }
 
-if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
-    header('Allow: POST');
-    respond(405, 'method ' . ($_SERVER['REQUEST_METHOD'] ?? '?') . ' not allowed');
-}
+requireMethod('POST');
 
-$configFile = __DIR__ . '/inc/config.php';
-if (!is_file($configFile)) {
-    respond(500, "configuration file $configFile missing");
-}
-$config = require $configFile;
+$config = loadConfig();
 $maxMessageLength = (int)($config['max_message_length'] ?? 1024);
-
-// Table names are put into SQL text directly, so the prefix must be strictly limited
-$tablePrefix = $config['table_prefix'] ?? 'sl_';
-if (!is_string($tablePrefix) || preg_match('/^[A-Za-z0-9_]{0,32}$/D', $tablePrefix) !== 1) {
-    respond(500, 'invalid table_prefix in configuration, allowed are up to 32 letters, digits and underscores');
-}
-$tableSignals = "`{$tablePrefix}signals`";
-$tableEvents = "`{$tablePrefix}events`";
+$tableSignals = $config['tables']['signals'];
+$tableEvents = $config['tables']['events'];
 
 // --- validate input -------------------------------------------------------
 
@@ -125,16 +96,7 @@ if ($message !== null) {
 // --- store event ----------------------------------------------------------
 
 try {
-    $db = $config['db'];
-    $pdo = new PDO(
-        "mysql:host={$db['host']};port={$db['port']};dbname={$db['name']};charset=utf8mb4",
-        $db['user'],
-        $db['password'],
-        [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_EMULATE_PREPARES => false,
-        ]
-    );
+    $pdo = connectDb($config);
 
     $pdo->beginTransaction();
 

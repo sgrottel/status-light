@@ -110,11 +110,13 @@ function Invoke-Api {
         [string]$Path,
         [string]$Method = 'Post',
         $Body,
-        [hashtable]$Form
+        [hashtable]$Form,
+        [hashtable]$Headers = @{}
     )
     $params = @{
         Uri                = "$($script:BaseUrl)/$Path"
         Method             = $Method
+        Headers            = $Headers
         SkipHttpErrorCheck = $true
     }
     if ($Form) {

@@ -1,0 +1,78 @@
+<?php
+/*
+ * Shared code of the Status Light API endpoints.
+ * Only included by the endpoint scripts, never served (see .htaccess).
+ */
+
+declare(strict_types=1);
+
+header('Cache-Control: no-store');
+
+/**
+ * Ends the request with the status code and no body.
+ * If $logMessage is given, it is written to the error log, tagged with the endpoint name.
+ */
+function respond(int $code, ?string $logMessage = null): never
+{
+    if ($logMessage !== null) {
+        $endpoint = basename($_SERVER['SCRIPT_FILENAME'] ?? 'unknown', '.php');
+        $ip = $_SERVER['REMOTE_ADDR'] ?? '?';
+        error_log("status-light $endpoint: [$code] $logMessage (from $ip)");
+    }
+    http_response_code($code);
+    exit;
+}
+
+/** Quotes a client-supplied value for the log, escaping control characters */
+function q(string $value): string
+{
+    return '"' . addcslashes(substr($value, 0, 64), "\0..\37\"\\\177") . '"';
+}
+
+/** Ends the request with 405 unless it uses the given HTTP method */
+function requireMethod(string $method): void
+{
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== $method) {
+        header("Allow: $method");
+        respond(405, 'method ' . ($_SERVER['REQUEST_METHOD'] ?? '?') . ' not allowed');
+    }
+}
+
+/**
+ * Loads inc/config.php, and adds the quoted table names as $config['tables']['signals'|'events'].
+ * Ends the request with 500 if the configuration is missing or invalid.
+ */
+function loadConfig(): array
+{
+    $configFile = __DIR__ . '/config.php';
+    if (!is_file($configFile)) {
+        respond(500, "configuration file $configFile missing");
+    }
+    $config = require $configFile;
+
+    // Table names are put into SQL text directly, so the prefix must be strictly limited
+    $prefix = $config['table_prefix'] ?? 'sl_';
+    if (!is_string($prefix) || preg_match('/^[A-Za-z0-9_]{0,32}$/D', $prefix) !== 1) {
+        respond(500, 'invalid table_prefix in configuration, allowed are up to 32 letters, digits and underscores');
+    }
+    $config['tables'] = [
+        'signals' => "`{$prefix}signals`",
+        'events'  => "`{$prefix}events`",
+    ];
+    return $config;
+}
+
+/** Connects to the configured database; throws PDOException on failure */
+function connectDb(array $config): PDO
+{
+    $db = $config['db'];
+    return new PDO(
+        "mysql:host={$db['host']};port={$db['port']};dbname={$db['name']};charset=utf8mb4",
+        $db['user'],
+        $db['password'],
+        [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ]
+    );
+}
