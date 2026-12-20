@@ -72,6 +72,14 @@ if (!is_file($configFile)) {
 $config = require $configFile;
 $maxMessageLength = (int)($config['max_message_length'] ?? 1024);
 
+// Table names are put into SQL text directly, so the prefix must be strictly limited
+$tablePrefix = $config['table_prefix'] ?? 'sl_';
+if (!is_string($tablePrefix) || preg_match('/^[A-Za-z0-9_]{0,32}$/D', $tablePrefix) !== 1) {
+    respond(500, 'invalid table_prefix in configuration, allowed are up to 32 letters, digits and underscores');
+}
+$tableSignals = "`{$tablePrefix}signals`";
+$tableEvents = "`{$tablePrefix}events`";
+
 // --- validate input -------------------------------------------------------
 
 $slug = postField('signal');
@@ -127,7 +135,7 @@ try {
 
     $pdo->beginTransaction();
 
-    $query = $pdo->prepare('SELECT id, push_token_hash FROM sl_signals WHERE slug = ? FOR UPDATE');
+    $query = $pdo->prepare("SELECT id, push_token_hash FROM $tableSignals WHERE slug = ? FOR UPDATE");
     $query->execute([$slug]);
     $signal = $query->fetch(PDO::FETCH_ASSOC);
 
@@ -142,12 +150,12 @@ try {
 
     $now = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s.v');
 
-    $pdo->prepare('INSERT INTO sl_events (signal_id, status, message, received_at) VALUES (?, ?, ?, ?)')
+    $pdo->prepare("INSERT INTO $tableEvents (signal_id, status, message, received_at) VALUES (?, ?, ?, ?)")
         ->execute([$signal['id'], $status, $message, $now]);
 
     // Only move the signal's state forward in time
-    $pdo->prepare('UPDATE sl_signals SET last_status = ?, last_event_at = ?
-                   WHERE id = ? AND (last_event_at IS NULL OR last_event_at <= ?)')
+    $pdo->prepare("UPDATE $tableSignals SET last_status = ?, last_event_at = ?
+                   WHERE id = ? AND (last_event_at IS NULL OR last_event_at <= ?)")
         ->execute([$status, $now, $signal['id'], $now]);
 
     $pdo->commit();

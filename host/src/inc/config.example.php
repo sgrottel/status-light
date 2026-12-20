@@ -10,6 +10,9 @@ return [
         'user'     => 'sgrdbuser',
         'password' => 'sgrdbpassword',
     ],
+    // Prefix of all database table names. Letters, digits and underscores only.
+    // Must match the prefix used when creating the tables from host/sql/schema.sql.
+    'table_prefix' => 'sl_',
     // Maximum length of an event message, in characters
     'max_message_length' => 1024,
 ];

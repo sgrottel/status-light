@@ -1,10 +1,11 @@
 -- Status Light database schema
 -- Target: MariaDB 10.11, InnoDB, utf8mb4
+-- Table names contain a prefix placeholder: render with render.ps1 before running, see README.md.
 -- All DATETIME values are UTC.
 -- Status values: 0 black, 1 grey, 2 green, 3 yellow, 4 red
 
 -- One signal per source: its configuration plus the latest known state
-CREATE TABLE sl_signals (
+CREATE TABLE {prefix}signals (
   id               INT UNSIGNED     NOT NULL AUTO_INCREMENT,
   slug             VARCHAR(64)      NOT NULL,
   name             VARCHAR(128)     NOT NULL,
@@ -18,7 +19,7 @@ CREATE TABLE sl_signals (
   timeout2_s       INT UNSIGNED     NULL COMMENT 'seconds since last event, > timeout1_s',
   timeout2_status  TINYINT UNSIGNED NULL,
 
-  -- latest state, denormalized from sl_events
+  -- latest state, denormalized from {prefix}events
   last_status      TINYINT UNSIGNED NOT NULL DEFAULT 0,
   last_event_at    DATETIME(3)      NULL COMMENT 'UTC',
 
@@ -33,7 +34,7 @@ CREATE TABLE sl_signals (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- History of pushed events (pruned by age)
-CREATE TABLE sl_events (
+CREATE TABLE {prefix}events (
   id           BIGINT UNSIGNED  NOT NULL AUTO_INCREMENT,
   signal_id    INT UNSIGNED     NOT NULL,
   status       TINYINT UNSIGNED NOT NULL,
@@ -42,6 +43,6 @@ CREATE TABLE sl_events (
   PRIMARY KEY (id),
   KEY ix_event_signal_time (signal_id, received_at),  -- foreign key, per-signal history
   KEY ix_event_time (received_at),                    -- retention cleanup
-  CONSTRAINT fk_event_signal FOREIGN KEY (signal_id) REFERENCES sl_signals (id) ON DELETE CASCADE,
+  CONSTRAINT {prefix}fk_event_signal FOREIGN KEY (signal_id) REFERENCES {prefix}signals (id) ON DELETE CASCADE,
   CONSTRAINT ck_event_status CHECK (status BETWEEN 0 AND 4)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

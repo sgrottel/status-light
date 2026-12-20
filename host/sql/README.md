@@ -4,16 +4,18 @@ Database schema of the Status Light™ host, for MariaDB 10.11.
 
 [schema.sql](./schema.sql) creates two tables:
 
-* `sl_signals` -- one row per signal: its configuration, its timeout rules, and the latest pushed status.
-* `sl_events` -- history of all events pushed by the sources. Old events can be deleted to limit storage.
+* `{prefix}signals` -- one row per signal: its configuration, its timeout rules, and the latest pushed status.
+* `{prefix}events` -- history of all events pushed by the sources. Old events can be deleted to limit storage.
 
 All `DATETIME` values are UTC.
 Status values are `0` black, `1` grey, `2` green, `3` yellow, `4` red.
 
+All SQL in this directory uses the placeholder `{prefix}` for the table name prefix, see [Table Prefix](#table-prefix).
+
 ## Adding a Signal
 
 ```sql
-INSERT INTO sl_signals
+INSERT INTO {prefix}signals
   (slug, name, description, push_token_hash, enabled,
    timeout1_s, timeout1_status, timeout2_s, timeout2_status)
 VALUES
@@ -36,46 +38,43 @@ VALUES
 
 `last_status` and `last_event_at` are left at their defaults (`0` and `NULL`): the signal shows black until its source pushes the first event.
 
+## Table Prefix
+
+All table names start with a configurable prefix, so several applications can share one database.
+The prefix is set as `table_prefix` in [../src/inc/config.php](../src/inc/config.example.php) (default `sl_`), and is used by the PHP code.
+
+The SQL scripts here contain the placeholder `{prefix}` instead.
+[render.ps1](./render.ps1) replaces it and prints SQL ready to run:
+
+```
+.\render.ps1 [[-Path] <file.sql>] [-Prefix <prefix>] [-Config <config.php>]
+```
+
+Without `-Prefix`, it reads `table_prefix` from `../src/inc/config.php`.
+Without `-Path`, it reads the SQL from the pipeline.
+It works with PowerShell 7 and Windows PowerShell 5.1.
+Use PowerShell 7 for the piping and redirection examples: Windows PowerShell 5.1 does not keep UTF-8 there (it writes `>` files as UTF-16 and pipes text to programs as ASCII).
+
+Examples, from the repository root, with the [docker setup](../../docker/README.md) running:
+
+```powershell
+# create the tables in the local database
+.\host\sql\render.ps1 .\host\sql\schema.sql | docker exec -i sgr-statuslight-mysql mariadb -usgrdbuser -psgrdbpassword statuslight
+
+# render with another prefix, e.g. for the production database, to paste into phpMyAdmin
+.\host\sql\render.ps1 .\host\sql\schema.sql -Prefix abc_ > schema-abc.sql
+```
+
+The same prefix must be used for the PHP configuration and all SQL scripts.
+
 ## Automated Testing
 
-This resets the tables to a defined state.
+[test-data.sql](./test-data.sql) resets the tables to a defined state, with three signals and a couple of events.
 All times are relative to the current time, so the timeout rules always give the same results.
 It deletes all signals and events: run it on test databases only!
 
-```sql
-DELETE FROM sl_events;
-DELETE FROM sl_signals;
-ALTER TABLE sl_events AUTO_INCREMENT = 1;
-ALTER TABLE sl_signals AUTO_INCREMENT = 1;
-
-SET @now = UTC_TIMESTAMP(3);
-
-INSERT INTO sl_signals
-  (id, slug, name, description, push_token_hash,
-   timeout1_s, timeout1_status, timeout2_s, timeout2_status,
-   last_status, last_event_at)
-VALUES
-  -- regularly reporting, last event 5 minutes ago: effective status 2 (green)
-  (1, 'test-server', 'Test Server', 'Reports every few minutes', SHA2('test-token-server', 256),
-   3600, 3, 86400, 4,
-   2, @now - INTERVAL 5 MINUTE),
-  -- last event 30 hours ago, past timeout1: effective status 3 (yellow)
-  (2, 'test-backup', 'Test Backup', 'Nightly job', SHA2('test-token-backup', 256),
-   93600, 3, 180000, 4,
-   2, @now - INTERVAL 30 HOUR),
-  -- no timeouts, last event reported yellow: effective status 3 (yellow)
-  (3, 'test-sensor', 'Test Sensor', NULL, SHA2('test-token-sensor', 256),
-   NULL, NULL, NULL, NULL,
-   3, @now - INTERVAL 10 MINUTE);
-
-INSERT INTO sl_events (signal_id, status, message, received_at) VALUES
-  (1, 2, NULL,                    @now - INTERVAL 15 MINUTE),
-  (1, 4, 'Disk full',             @now - INTERVAL 10 MINUTE),
-  (1, 2, NULL,                    @now - INTERVAL 5 MINUTE),
-  (2, 2, 'Backup completed',      @now - INTERVAL 54 HOUR),
-  (2, 2, 'Backup completed',      @now - INTERVAL 30 HOUR),
-  (3, 2, NULL,                    @now - INTERVAL 1 HOUR),
-  (3, 3, 'Temperature high: 31C', @now - INTERVAL 10 MINUTE);
+```powershell
+.\host\sql\render.ps1 .\host\sql\test-data.sql | docker exec -i sgr-statuslight-mysql mariadb -usgrdbuser -psgrdbpassword statuslight
 ```
 
 The push tokens of the test signals are `test-token-server`, `test-token-backup` and `test-token-sensor`.
