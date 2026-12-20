@@ -16,11 +16,11 @@ All SQL in this directory uses the placeholder `{prefix}` for the table name pre
 
 ```sql
 INSERT INTO {prefix}signals
-  (slug, name, description, push_token_hash, enabled,
+  (slug, name, description, push_token_hash,
    timeout1_s, timeout1_status, timeout2_s, timeout2_status)
 VALUES
   ('nas-backup', 'NAS Backup', 'Nightly backup job of the NAS',
-   SHA2('the-secret-push-token', 256), 1,
+   SHA2('the-secret-push-token', 256),
    93600, 3, 180000, 4);
 ```
 
@@ -29,7 +29,6 @@ VALUES
 * `description` -- optional free text, or `NULL`.
 * `push_token_hash` -- SHA-256 hash (64 hex characters) of the secret token the source uses to push events.
   The token itself is not stored; give it to the source only.
-* `enabled` -- `1` to include the signal in summaries, `0` to hide it. Defaults to `1`.
 * `timeout1_s`, `timeout1_status` -- when no event arrives for `timeout1_s` seconds, the signal shows `timeout1_status`.
   Here: after 26 hours without a backup report, the signal turns yellow.
   Both are `NULL` to disable the timeout.

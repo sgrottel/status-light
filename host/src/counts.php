@@ -2,7 +2,7 @@
 /*
  * Status Light counts API endpoint
  *
- * Returns how many enabled signals have each status. Freely accessible, no access token.
+ * Returns how many signals have each status. Freely accessible, no access token.
  *
  * Request: HTTP GET, query parameters, all optional
  *   now  the time to evaluate the signals' timeouts for, mainly for testing.
@@ -39,7 +39,7 @@ $now = getNowParam();
 
 try {
     $pdo = connectDb($config, 'read');
-    $rows = $pdo->query("SELECT " . EVALUATION_COLUMNS . " FROM $tableSignals WHERE enabled = 1")
+    $rows = $pdo->query("SELECT " . EVALUATION_COLUMNS . " FROM $tableSignals")
         ->fetchAll(PDO::FETCH_ASSOC);
 
     $counts = ['0' => 0, '1' => 0, '2' => 0, '3' => 0, '4' => 0];

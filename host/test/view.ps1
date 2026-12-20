@@ -103,14 +103,6 @@ Test-Case $run 'signals are ordered by slug' {
     Assert-Equal 'test-backup,test-sensor,test-server' ((Get-View).signals.slug -join ',') 'slugs'
 }
 
-Test-Case $run 'disabled signals are not returned' {
-    Invoke-Sql "UPDATE {prefix}signals SET enabled = 0 WHERE slug = 'test-sensor'" | Out-Null
-    try {
-        Assert-Equal 'test-backup,test-server' ((Get-View).signals.slug -join ',') 'slugs'
-    } finally {
-        Invoke-Sql "UPDATE {prefix}signals SET enabled = 1 WHERE slug = 'test-sensor'" | Out-Null
-    }
-}
 
 # --- now --------------------------------------------------------------------------
 
@@ -268,11 +260,12 @@ Test-Case $run 'signals removed before the cursor do not shift pages' {
     $script:removed = $false
     $pages = Get-AllPages 3 {
         if (-not $script:removed) {
-            Invoke-Sql "UPDATE {prefix}signals SET enabled = 0 WHERE slug IN ('page-a', 'page-b')" | Out-Null
+            Invoke-Sql "DELETE FROM {prefix}signals WHERE slug IN ('page-a', 'page-b')" | Out-Null
             $script:removed = $true
         }
     }
-    Invoke-Sql "UPDATE {prefix}signals SET enabled = 1 WHERE slug IN ('page-a', 'page-b')" | Out-Null
+    Invoke-Sql "INSERT INTO {prefix}signals (slug, name, push_token_hash)
+                VALUES ('page-a', 'page-a', SHA2('x', 256)), ('page-b', 'page-b', SHA2('x', 256))" | Out-Null
     Assert-Equal 'page-a,page-b,page-c|page-d,page-e,test-backup|test-sensor,test-server' $pages 'pages'
 }
 

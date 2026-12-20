@@ -86,15 +86,6 @@ Test-Case $run 'multipart/form-data is accepted' {
     Assert-Equal "1`t$(ConvertTo-Hex 'multipart')`ttest-server" (Get-LastEvent) 'last event'
 }
 
-Test-Case $run 'push to a disabled signal is accepted' {
-    Invoke-Sql "UPDATE {prefix}signals SET enabled = 0 WHERE slug = 'test-sensor'" | Out-Null
-    try {
-        Assert-Response (Invoke-Push @{ signal = 'test-sensor'; token = 'test-token-sensor'; status = 2 }) 204
-    } finally {
-        Invoke-Sql "UPDATE {prefix}signals SET enabled = 1 WHERE slug = 'test-sensor'" | Out-Null
-    }
-}
-
 # --- rejected requests --------------------------------------------------------
 
 Test-Case $run 'GET is rejected with 405 and Allow: POST' {

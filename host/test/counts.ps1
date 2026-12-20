@@ -165,18 +165,17 @@ Test-Case $run 'pushes: timeouts expire after the push and restart with the next
     Assert-Equal '2,0,1,0,0|3' (Get-Counts (Get-NowPlus 30)) 'counts 30 s after the next push'
 }
 
-# --- enabled signals ------------------------------------------------------------------
+# --- number of signals ---------------------------------------------------------------
 
-Test-Case $run 'disabled signals are not counted' {
+Test-Case $run 'removed signals are not counted' {
     Reset-TestData
-    Invoke-Sql "UPDATE {prefix}signals SET enabled = 0 WHERE slug = 'test-sensor'" | Out-Null
+    Invoke-Sql "DELETE FROM {prefix}signals WHERE slug = 'test-sensor'" | Out-Null
     Assert-Equal '0,0,1,1,0|2' (Get-Counts) 'counts'
 }
 
-Test-Case $run 'no enabled signals: all counts 0' {
-    Invoke-Sql "UPDATE {prefix}signals SET enabled = 0" | Out-Null
+Test-Case $run 'no signals: all counts 0' {
+    Invoke-Sql "DELETE FROM {prefix}signals" | Out-Null
     Assert-Equal '0,0,0,0,0|0' (Get-Counts) 'counts'
-    Invoke-Sql "UPDATE {prefix}signals SET enabled = 1" | Out-Null
 }
 
 # --- consistency with view.php ------------------------------------------------------------
@@ -190,15 +189,15 @@ Test-Case $run 'counts match view.php for 60 signals over time' {
         $t1 = if ($i % 3 -eq 0) { 'NULL, NULL' } else { "$(1800 * ($i % 4 + 1)), $(($i + 1) % 5)" }
         $t2 = if ($i % 3 -ne 1) { 'NULL, NULL' } else { "$(1800 * ($i % 4 + 1) + 3600), $(($i + 3) % 5)" }
         "INSERT INTO {prefix}signals (slug, name, push_token_hash, last_status, last_event_at,
-            timeout1_s, timeout1_status, timeout2_s, timeout2_status, enabled)
-         VALUES ('bulk-$i', 'bulk $i', SHA2('x', 256), $lastStatus, $lastEvent, $t1, $t2, $([int]($i % 11 -ne 0)));"
+            timeout1_s, timeout1_status, timeout2_s, timeout2_status)
+         VALUES ('bulk-$i', 'bulk $i', SHA2('x', 256), $lastStatus, $lastEvent, $t1, $t2);"
     }
     Invoke-Sql ($sql -join "`n") | Out-Null
     foreach ($hour in 0, 1, 2, 3, 5, 8, 12, 24, 48) {
         $now = ([datetimeoffset]'2026-06-01T12:00:00Z').AddHours($hour).ToString("yyyy-MM-ddTHH:mm:ss'Z'")
         Assert-Equal (Get-CountsFromView $now) (Get-Counts $now) "counts at $now"
     }
-    $total = [int](Invoke-Sql 'SELECT COUNT(*) FROM {prefix}signals WHERE enabled = 1')
+    $total = [int](Invoke-Sql 'SELECT COUNT(*) FROM {prefix}signals')
     Assert-Match "\|$total$" (Get-Counts) 'total'
 }
 

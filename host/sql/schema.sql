@@ -11,7 +11,6 @@ CREATE TABLE {prefix}signals (
   name             VARCHAR(128)     NOT NULL,
   description      TEXT             NULL,
   push_token_hash  CHAR(64)         NOT NULL COMMENT 'SHA-256 of the push token',
-  enabled          TINYINT(1)       NOT NULL DEFAULT 1,
 
   -- staleness rules: after timeoutN without events, the signal switches to timeoutN_status
   timeout1_s       INT UNSIGNED     NULL COMMENT 'seconds since last event',

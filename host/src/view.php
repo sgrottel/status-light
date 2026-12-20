@@ -2,7 +2,7 @@
 /*
  * Status Light view API endpoint
  *
- * Returns the evaluated status of the enabled signals, ordered by slug.
+ * Returns the evaluated status of the signals, ordered by slug.
  *
  * Request: HTTP GET
  *   Header X-Status-Light-Token: the access token (see VIEW_TOKEN), required
@@ -98,9 +98,10 @@ try {
     $pdo = connectDb($config, 'read');
 
     // Keyset pagination: continue after the given slug, fetch one more to know if there is a next page
+    $where = $after !== null ? 'WHERE slug > :after' : '';
     $sql = "SELECT slug, name, " . EVALUATION_COLUMNS . "
             FROM $tableSignals
-            WHERE enabled = 1" . ($after !== null ? ' AND slug > :after' : '') . "
+            $where
             ORDER BY slug
             LIMIT :limit";
     $query = $pdo->prepare($sql);
