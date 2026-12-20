@@ -1,0 +1,6 @@
+# Matches the web hoster: PHP 8.3.38 with Apache 2.4 on Debian 12 (bookworm)
+FROM php:8.3.38-apache-bookworm
+
+RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
+ && docker-php-ext-install mysqli pdo_mysql \
+ && a2enmod rewrite headers

@@ -1,1 +1,4 @@
 ﻿*.afdesign~lock~
+desktop.ini
+docker/dbdata
+docker/dblog
