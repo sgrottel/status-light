@@ -1,5 +1,5 @@
 # Local test setup mirroring the production web hoster:
-#   Debian 12 (bookworm), Apache 2.4, PHP 8.3.38, MariaDB 10.11.19
+#   Debian 12 (bookworm), Apache 2.4, PHP 8.5.14, MariaDB 10.11.19
 services:
 
   httpd:

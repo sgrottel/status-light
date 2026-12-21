@@ -112,8 +112,8 @@ function connectDb(array $config, string $access): PDO
         if (!is_string($sslCa) || !is_file($sslCa)) {
             throw new RuntimeException('database ssl_ca file ' . var_export($sslCa, true) . ' not found');
         }
-        $options[PDO::MYSQL_ATTR_SSL_CA] = $sslCa;
-        $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = true;
+        $options[Pdo\Mysql::ATTR_SSL_CA] = $sslCa;
+        $options[Pdo\Mysql::ATTR_SSL_VERIFY_SERVER_CERT] = true;
     }
     return new PDO(
         "mysql:host={$db['host']};port={$db['port']};dbname={$db['name']};charset=utf8mb4",
