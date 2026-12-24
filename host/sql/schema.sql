@@ -51,3 +51,13 @@ CREATE TABLE {prefix}events (
   CONSTRAINT {prefix}fk_event_signal FOREIGN KEY (signal_id) REFERENCES {prefix}signals (id) ON DELETE CASCADE,
   CONSTRAINT ck_event_status CHECK (status BETWEEN 0 AND 4)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Facts about the database itself
+CREATE TABLE {prefix}meta (
+  name   VARCHAR(64)  NOT NULL,
+  value  VARCHAR(255) NOT NULL,
+  PRIMARY KEY (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- Number of the last migration included in this file, see README.md
+INSERT INTO {prefix}meta (name, value) VALUES ('schema_version', '2');

@@ -15,7 +15,7 @@ return [
             'user'     => 'statuslight_rw',
             'password' => 'statuslight_rw_password',
         ],
-        // Login with SELECT only; used by view.php and counts.php.
+        // Login with SELECT only; used by view.php, counts.php and version.php.
         // Optional: if missing, the 'write' login is used for reading, too.
         'read' => [
             'user'     => 'statuslight_ro',

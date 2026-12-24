@@ -6,6 +6,10 @@
 
 declare(strict_types=1);
 
+// Access token of the protected endpoints, required in the request header X-Status-Light-Token.
+// Hard coded for now; to be moved into the configuration.
+const ACCESS_TOKEN = '80c3cba16af75c7c2f9e2a70c0efb7ea37c18c916b23848f';
+
 header('Cache-Control: no-store');
 
 /**
@@ -62,8 +66,21 @@ function requireMethod(string $method): void
     }
 }
 
+/** Ends the request with 403 unless it has the access token in the header X-Status-Light-Token */
+function requireAccessToken(): void
+{
+    // PHP's name for the header X-Status-Light-Token (header names are case-insensitive)
+    $token = $_SERVER['HTTP_X_STATUS_LIGHT_TOKEN'] ?? null;
+    if (!is_string($token) || $token === '') {
+        respond(403, 'missing access token');
+    }
+    if (!hash_equals(ACCESS_TOKEN, $token)) {
+        respond(403, 'wrong access token');
+    }
+}
+
 /**
- * Loads inc/config.php, and adds the quoted table names as $config['tables']['signals'|'events'].
+ * Loads inc/config.php, and adds the quoted table names as $config['tables']['signals'|'events'|'meta'].
  * Ends the request with 500 if the configuration is missing or invalid.
  */
 function loadConfig(): array
@@ -82,6 +99,7 @@ function loadConfig(): array
     $config['tables'] = [
         'signals' => "`{$prefix}signals`",
         'events'  => "`{$prefix}events`",
+        'meta'    => "`{$prefix}meta`",
     ];
     return $config;
 }

@@ -22,10 +22,7 @@ Reset-TestData
 $lastEvent = '2026-06-01 12:00:00.123'
 $lastEventIso = '2026-06-01T12:00:00.123Z'
 
-# The access token, as hard coded in view.php
-$viewPhp = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\src\view.php') -Raw
-$viewToken = [regex]::Match($viewPhp, "const VIEW_TOKEN = '([^']+)';").Groups[1].Value
-if (-not $viewToken) { throw 'VIEW_TOKEN not found in view.php' }
+$viewToken = Get-AccessToken
 
 <#
 Sends a GET request to view.php with the given query string.

@@ -30,7 +30,7 @@ Like the production web hoster, the database has separate logins, all defined in
 |-------|--------|--------|---------|
 | admin | `MYSQL_USER` | all rights on the database | you, for creating tables (see [../host/sql/README.md](../host/sql/README.md)), and the tests for resetting test data |
 | read-write | `MYSQL_WRITE_USER` | `SELECT`, `INSERT`, `UPDATE`, `DELETE` | `push.php` |
-| read-only | `MYSQL_READ_USER` | `SELECT` | `view.php`, `counts.php` |
+| read-only | `MYSQL_READ_USER` | `SELECT` | `view.php`, `counts.php`, `version.php` |
 
 The read-write and read-only logins are created by [mysql-init/10-app-users.sh](./mysql-init/10-app-users.sh)
 when the database is initialized, i.e. on the first start with an empty `dbdata/`.

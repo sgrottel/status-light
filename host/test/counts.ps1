@@ -18,10 +18,8 @@ $run = New-TestRun 'counts'
 Assert-TestEnvironment
 Reset-TestData
 
-# view.php's access token, to compare against view.php
-$viewPhp = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\src\view.php') -Raw
-$viewToken = [regex]::Match($viewPhp, "const VIEW_TOKEN = '([^']+)';").Groups[1].Value
-if (-not $viewToken) { throw 'VIEW_TOKEN not found in view.php' }
+# to compare against view.php
+$viewToken = Get-AccessToken
 
 $tokens = @{ 'test-server' = 'test-token-server'; 'test-backup' = 'test-token-backup'; 'test-sensor' = 'test-token-sensor' }
 

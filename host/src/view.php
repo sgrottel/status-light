@@ -5,7 +5,7 @@
  * Returns the evaluated status of the signals, ordered by slug.
  *
  * Request: HTTP GET
- *   Header X-Status-Light-Token: the access token (see VIEW_TOKEN), required
+ *   Header X-Status-Light-Token: the access token (see ACCESS_TOKEN in inc/common.php), required
  *   Query parameters, all optional:
  *   limit  number of signals per page, 1 to 1000, default 100
  *   after  slug of the last signal of the previous page: returns the signals after it.
@@ -56,20 +56,8 @@ require __DIR__ . '/inc/signals.php';
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 1000;
 
-// Access token, required in the request header X-Status-Light-Token.
-// Hard coded for now; to be moved into the configuration.
-const VIEW_TOKEN = '80c3cba16af75c7c2f9e2a70c0efb7ea37c18c916b23848f';
-
 requireMethod('GET');
-
-// HTTP_X_STATUS_LIGHT_TOKEN: PHP's name for the header X-Status-Light-Token (header names are case-insensitive)
-$token = $_SERVER['HTTP_X_STATUS_LIGHT_TOKEN'] ?? null;
-if (!is_string($token) || $token === '') {
-    respond(403, 'missing access token');
-}
-if (!hash_equals(VIEW_TOKEN, $token)) {
-    respond(403, 'wrong access token');
-}
+requireAccessToken();
 
 $config = loadConfig();
 $tableSignals = $config['tables']['signals'];

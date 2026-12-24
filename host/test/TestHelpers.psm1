@@ -138,6 +138,17 @@ function Assert-TestEnvironment {
     }
 }
 
+<#
+.SYNOPSIS
+Returns the access token of the protected endpoints, as hard coded in host/src/inc/common.php.
+#>
+function Get-AccessToken {
+    $commonPhp = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\src\inc\common.php') -Raw
+    $token = [regex]::Match($commonPhp, "const ACCESS_TOKEN = '([^']+)';").Groups[1].Value
+    if (-not $token) { throw 'ACCESS_TOKEN not found in common.php' }
+    $token
+}
+
 # --- HTTP -------------------------------------------------------------------------
 
 <#
@@ -237,5 +248,5 @@ function Get-PushLog([datetime]$Since) {
 
 Export-ModuleMember -Function New-TestRun, Test-Case, Complete-TestRun,
     Assert-Equal, Assert-Match, Assert-True, Assert-TestEnvironment, Assert-Response,
-    Invoke-Api, Invoke-Push, Invoke-Sql, Reset-TestData, Get-PushLog,
+    Get-AccessToken, Invoke-Api, Invoke-Push, Invoke-Sql, Reset-TestData, Get-PushLog,
     Get-DockerEnv, Get-AppConfig, Get-DbLogin

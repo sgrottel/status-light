@@ -23,9 +23,7 @@ $dockerEnv = Get-DockerEnv
 $read = Get-DbLogin 'read'
 $write = Get-DbLogin 'write'
 
-# view.php's access token
-$viewPhp = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\src\view.php') -Raw
-$viewToken = [regex]::Match($viewPhp, "const VIEW_TOKEN = '([^']+)';").Groups[1].Value
+$accessToken = Get-AccessToken
 
 <#
 Runs SQL with the given login; returns $null on success, or the error text.
@@ -72,7 +70,8 @@ function Restore-Rights {
     if ($LASTEXITCODE -ne 0) { throw "restoring rights failed: $output" }
 }
 
-function Get-ViewStatus { [int](Invoke-Api -Path 'view.php' -Method Get -Headers @{ 'X-Status-Light-Token' = $viewToken }).StatusCode }
+function Get-ViewStatus { [int](Invoke-Api -Path 'view.php' -Method Get -Headers @{ 'X-Status-Light-Token' = $accessToken }).StatusCode }
+function Get-VersionStatus { [int](Invoke-Api -Path 'version.php' -Method Get -Headers @{ 'X-Status-Light-Token' = $accessToken }).StatusCode }
 function Get-CountsStatus { [int](Invoke-Api -Path 'counts.php' -Method Get).StatusCode }
 function Get-PushStatus { [int](Invoke-Push @{ signal = 'test-server'; token = 'test-token-server'; status = 2 }).StatusCode }
 
@@ -93,9 +92,10 @@ Test-Case $run 'config has no admin login' {
 
 # --- read login ----------------------------------------------------------------------
 
-Test-Case $run 'read login can read both tables' {
+Test-Case $run 'read login can read all tables' {
     Assert-Allowed 'SELECT COUNT(*) FROM {prefix}signals' 'read'
     Assert-Allowed 'SELECT COUNT(*) FROM {prefix}events' 'read'
+    Assert-Allowed 'SELECT COUNT(*) FROM {prefix}meta' 'read'
 }
 
 $readDenied = [ordered]@{
@@ -144,26 +144,29 @@ $database = $write.Database
 Test-Case $run 'all endpoints work with both logins' {
     Assert-Equal 200 (Get-ViewStatus) 'view.php'
     Assert-Equal 200 (Get-CountsStatus) 'counts.php'
+    Assert-Equal 200 (Get-VersionStatus) 'version.php'
     Assert-Equal 204 (Get-PushStatus) 'push.php'
 }
 
-Test-Case $run 'without the read login, view and counts fail, push works' {
+Test-Case $run 'without the read login, view, counts and version fail, push works' {
     try {
         Invoke-RootSql "REVOKE SELECT ON ``$database``.* FROM '$($read.User)'@'%'"
         Assert-Equal 500 (Get-ViewStatus) 'view.php'
         Assert-Equal 500 (Get-CountsStatus) 'counts.php'
+        Assert-Equal 500 (Get-VersionStatus) 'version.php'
         Assert-Equal 204 (Get-PushStatus) 'push.php'
     } finally {
         Restore-Rights
     }
 }
 
-Test-Case $run 'without the write login, push fails, view and counts work' {
+Test-Case $run 'without the write login, push fails, view, counts and version work' {
     try {
         Invoke-RootSql "REVOKE SELECT, INSERT, UPDATE, DELETE ON ``$database``.* FROM '$($write.User)'@'%'"
         Assert-Equal 500 (Get-PushStatus) 'push.php'
         Assert-Equal 200 (Get-ViewStatus) 'view.php'
         Assert-Equal 200 (Get-CountsStatus) 'counts.php'
+        Assert-Equal 200 (Get-VersionStatus) 'version.php'
     } finally {
         Restore-Rights
     }
@@ -172,6 +175,7 @@ Test-Case $run 'without the write login, push fails, view and counts work' {
 Test-Case $run 'rights are restored afterwards' {
     Assert-Equal 200 (Get-ViewStatus) 'view.php'
     Assert-Equal 200 (Get-CountsStatus) 'counts.php'
+    Assert-Equal 200 (Get-VersionStatus) 'version.php'
     Assert-Equal 204 (Get-PushStatus) 'push.php'
 }
 

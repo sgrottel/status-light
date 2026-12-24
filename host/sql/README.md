@@ -2,10 +2,11 @@
 
 Database schema of the Status Light™ host, for MariaDB 10.11.
 
-[schema.sql](./schema.sql) creates two tables:
+[schema.sql](./schema.sql) creates three tables:
 
 * `{prefix}signals` -- one row per signal: its configuration, its timeout rules, and the latest pushed status.
 * `{prefix}events` -- history of all events pushed by the sources. Old events can be deleted to limit storage.
+* `{prefix}meta` -- facts about the database itself: `schema_version`, see [Migrations](#migrations).
 
 All `DATETIME` values are UTC.
 Status values are `0` black, `1` grey, `2` green, `3` yellow, `4` red.
@@ -56,15 +57,31 @@ They keep all data. Back up the tables first anyway, e.g. with phpMyAdmin's expo
 | Script | Change |
 |--------|--------|
 | [001-min-events.sql](./migrations/001-min-events.sql) | adds `min_events` to the signals table |
+| [002-meta.sql](./migrations/002-meta.sql) | adds the `meta` table with the schema version |
+
+The schema version is the number of the last applied migration. It is stored in the database:
+
+```sql
+SELECT value FROM {prefix}meta WHERE name = 'schema_version';
+```
+
+If the `meta` table does not exist, the version is older than 2.
+[../src/version.php](../src/version.php) returns this version together with the one the code needs.
+
+A new migration has to:
+
+* end with `UPDATE {prefix}meta SET value = '<number>' WHERE name = 'schema_version';`
+* be included in [schema.sql](./schema.sql), together with the new schema version there
+* raise `SCHEMA_VERSION` in [../src/inc/version.php](../src/inc/version.php)
 
 Run a migration **before** uploading the PHP code that needs it, using the admin login:
 
 ```powershell
 # local database
-.\host\sql\render.ps1 .\host\sql\migrations\001-min-events.sql | docker exec -i sgr-statuslight-mysql mariadb -usgrdbuser -psgrdbpassword statuslight
+.\host\sql\render.ps1 .\host\sql\migrations\002-meta.sql | docker exec -i sgr-statuslight-mysql mariadb -usgrdbuser -psgrdbpassword statuslight
 
 # production: print the SQL to paste into phpMyAdmin; use the production table prefix
-.\host\sql\render.ps1 .\host\sql\migrations\001-min-events.sql -Prefix sl_
+.\host\sql\render.ps1 .\host\sql\migrations\002-meta.sql -Prefix sl_
 ```
 
 ## Table Prefix
