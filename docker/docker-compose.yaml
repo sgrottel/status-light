@@ -1,0 +1,57 @@
+# Local test setup mirroring the production web hoster:
+#   Debian 12 (bookworm), Apache 2.4, PHP 8.5.14, MariaDB 10.11.19
+services:
+
+  httpd:
+    image: sgr/statuslight-httpd
+    build: ./httpd
+    container_name: sgr-statuslight-httpd
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - '48100:80'
+    volumes:
+      - '../host/src:/var/www/html'
+
+  mysql:
+    image: mariadb:10.11.19
+    container_name: sgr-statuslight-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_WRITE_USER: ${MYSQL_WRITE_USER}
+      MYSQL_WRITE_PASSWORD: ${MYSQL_WRITE_PASSWORD}
+      MYSQL_READ_USER: ${MYSQL_READ_USER}
+      MYSQL_READ_PASSWORD: ${MYSQL_READ_PASSWORD}
+    command: ['--character-set-server=utf8mb4', '--collation-server=utf8mb4_general_ci']
+    healthcheck:
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - './dbdata:/var/lib/mysql'
+      - './dblog:/var/log/mysql'
+      - './mysql-init:/docker-entrypoint-initdb.d:ro'
+
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin
+    container_name: sgr-statuslight-phpmyadmin
+    depends_on:
+      - mysql
+    environment:
+      PMA_HOST: mysql
+      PMA_PORT: 3306
+      PMA_USER: root
+      PMA_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    ports:
+      - '127.0.0.1:48180:80'
+
+# IPv6 lets the web container reach the hoster's database over IPv6 for dev testing with config.php
+# pointing there (see README.md). The local test setup does not depend on it.
+networks:
+  default:
+    enable_ipv6: true

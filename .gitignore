@@ -1,1 +1,5 @@
 ﻿*.afdesign~lock~
+desktop.ini
+docker/dbdata
+docker/dblog
+host/src/inc/config.php
