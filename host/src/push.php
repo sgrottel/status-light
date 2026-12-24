@@ -18,7 +18,7 @@
  *   500  server or database error
  *
  * After storing the event, the signal's old events are deleted according to
- * its retention_s and max_events (see host/sql/README.md).
+ * its retention_s, max_events and min_events (see host/sql/README.md).
  *
  * Errors are written to the web server's error log.
  *
@@ -100,7 +100,7 @@ try {
 
     $pdo->beginTransaction();
 
-    $query = $pdo->prepare("SELECT id, push_token_hash, retention_s, max_events FROM $tableSignals
+    $query = $pdo->prepare("SELECT id, push_token_hash, retention_s, max_events, min_events FROM $tableSignals
                             WHERE slug = ? FOR UPDATE");
     $query->execute([$slug]);
     $signal = $query->fetch(PDO::FETCH_ASSOC);
@@ -124,26 +124,25 @@ try {
                    WHERE id = ? AND (last_event_at IS NULL OR last_event_at <= ?)")
         ->execute([$status, $now, $signal['id'], $now]);
 
-    // Retention: delete this signal's events that are too old, or beyond the newest max_events
-    if ($signal['retention_s'] !== null) {
-        $pdo->prepare("DELETE FROM $tableEvents WHERE signal_id = ? AND received_at < ? - INTERVAL ? SECOND")
-            ->execute([$signal['id'], $now, (int)$signal['retention_s']]);
-    }
-    if ($signal['max_events'] !== null) {
-        // MariaDB has no DELETE ... OFFSET: find the oldest event to keep, then delete everything older.
-        // Ordered by (received_at, id), so events with equal times are counted exactly.
-        $query = $pdo->prepare("SELECT received_at, id FROM $tableEvents WHERE signal_id = ?
-                                ORDER BY received_at DESC, id DESC LIMIT 1 OFFSET ?");
-        $query->bindValue(1, $signal['id'], PDO::PARAM_INT);
-        $query->bindValue(2, (int)$signal['max_events'] - 1, PDO::PARAM_INT);
-        $query->execute();
-        $oldestKept = $query->fetch(PDO::FETCH_ASSOC);
-        if ($oldestKept !== false) {
-            $pdo->prepare("DELETE FROM $tableEvents WHERE signal_id = ?
-                           AND (received_at < ? OR (received_at = ? AND id < ?))")
-                ->execute([$signal['id'], $oldestKept['received_at'], $oldestKept['received_at'], $oldestKept['id']]);
-        }
-    }
+    // Retention: beyond the newest min_events, delete what is too old or beyond the newest max_events.
+    // OFFSET n finds the newest event beyond the newest n; if there is none, NULL matches nothing.
+    $pdo->prepare("BEGIN NOT ATOMIC
+            DECLARE sid            INT UNSIGNED    DEFAULT ?;
+            DECLARE keep_min       BIGINT UNSIGNED DEFAULT ?;
+            DECLARE keep_max       BIGINT UNSIGNED DEFAULT ?;
+            DECLARE expired_before DATETIME(3)     DEFAULT ? - INTERVAL ? SECOND;
+            DECLARE beyond_min     DATETIME(3)     DEFAULT (SELECT received_at FROM $tableEvents
+                WHERE signal_id = sid ORDER BY received_at DESC LIMIT 1 OFFSET keep_min);
+            DECLARE beyond_max     DATETIME(3)     DEFAULT (SELECT received_at FROM $tableEvents
+                WHERE signal_id = sid ORDER BY received_at DESC LIMIT 1 OFFSET keep_max);
+
+            DELETE FROM $tableEvents
+            WHERE signal_id = sid
+              AND received_at <= beyond_min
+              AND (received_at < expired_before OR received_at <= beyond_max);
+        END")
+        ->execute([$signal['id'], $signal['min_events'], $signal['max_events'] ?? PHP_INT_MAX,
+            $now, $signal['retention_s']]);
 
     $pdo->commit();
 } catch (Throwable $e) {

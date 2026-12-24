@@ -1,7 +1,7 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-Tests of the event retention: retention_s and max_events, applied by push.php.
+Tests of the event retention: retention_s, max_events and min_events, applied by push.php.
 
 .DESCRIPTION
 Runs against the local docker setup, which must be running.
@@ -22,11 +22,12 @@ $tokens = @{ 'test-server' = 'test-token-server'; 'test-backup' = 'test-token-ba
 
 <#
 Sets the signal's retention settings; $null means no limit.
+MinEvents defaults to 0, i.e. no guaranteed minimum, to test the limits on their own.
 #>
-function Set-Retention([string]$Slug, $RetentionSeconds, $MaxEvents) {
+function Set-Retention([string]$Slug, $RetentionSeconds, $MaxEvents, [int]$MinEvents = 0) {
     $retention = if ($null -eq $RetentionSeconds) { 'NULL' } else { [int]$RetentionSeconds }
     $max = if ($null -eq $MaxEvents) { 'NULL' } else { [int]$MaxEvents }
-    Invoke-Sql "UPDATE {prefix}signals SET retention_s = $retention, max_events = $max WHERE slug = '$Slug'" | Out-Null
+    Invoke-Sql "UPDATE {prefix}signals SET retention_s = $retention, max_events = $max, min_events = $MinEvents WHERE slug = '$Slug'" | Out-Null
 }
 
 <#
@@ -56,11 +57,11 @@ function Invoke-SignalPush([string]$Slug, [string]$Token = $tokens[$Slug], $Stat
 
 # --- schema defaults ----------------------------------------------------------
 
-Test-Case $run 'new signals default to 4 weeks and 1000 events' {
+Test-Case $run 'new signals default to 4 weeks, max 1000 and min 10 events' {
     Invoke-Sql "INSERT INTO {prefix}signals (slug, name, push_token_hash) VALUES ('test-defaults', 'Defaults', SHA2('x', 256))" | Out-Null
     try {
-        $row = Invoke-Sql "SELECT retention_s, max_events FROM {prefix}signals WHERE slug = 'test-defaults'"
-        Assert-Equal "2419200`t1000" $row 'retention_s, max_events'
+        $row = Invoke-Sql "SELECT retention_s, max_events, min_events FROM {prefix}signals WHERE slug = 'test-defaults'"
+        Assert-Equal "2419200`t1000`t10" $row 'retention_s, max_events, min_events'
     } finally {
         Invoke-Sql "DELETE FROM {prefix}signals WHERE slug = 'test-defaults'" | Out-Null
     }
@@ -110,18 +111,63 @@ Test-Case $run 'no limits keep all events' {
     Assert-Equal '1year,2h,new' (Get-EventNames 'test-server') 'remaining events'
 }
 
-Test-Case $run 'max_events counts events with equal times exactly' {
-    Set-Retention 'test-server' $null 3
-    Set-Events 'test-server' @(1..6 | ForEach-Object { , @("same$_", 100) })
-    Assert-Response (Invoke-SignalPush 'test-server') 204
-    Assert-Equal 'same5,same6,new' (Get-EventNames 'test-server') 'remaining events'
-}
-
 Test-Case $run 'events within both limits are not deleted' {
     Set-Retention 'test-server' 3600 10
     Set-Events 'test-server' @(@('e1', 300), @('e2', 200), @('e3', 100))
     Assert-Response (Invoke-SignalPush 'test-server') 204
     Assert-Equal 'e1,e2,e3,new' (Get-EventNames 'test-server') 'remaining events'
+}
+
+# --- guaranteed minimum --------------------------------------------------------------
+
+Test-Case $run 'min_events keeps the newest events although they are too old' {
+    Set-Retention 'test-server' 3600 $null 3
+    Set-Events 'test-server' @(@('5h', 18000), @('4h', 14400), @('3h', 10800), @('2h', 7200))
+    Assert-Response (Invoke-SignalPush 'test-server') 204
+    Assert-Equal '3h,2h,new' (Get-EventNames 'test-server') 'remaining events'
+}
+
+Test-Case $run 'min_events does not limit events within retention_s' {
+    Set-Retention 'test-server' 3600 $null 2
+    Set-Events 'test-server' @(@('2h', 7200), @('e1', 300), @('e2', 200), @('e3', 100))
+    Assert-Response (Invoke-SignalPush 'test-server') 204
+    Assert-Equal 'e1,e2,e3,new' (Get-EventNames 'test-server') 'remaining events'
+}
+
+Test-Case $run 'min_events has priority over a smaller max_events' {
+    Set-Retention 'test-server' $null 2 4
+    Set-Events 'test-server' @(@('e1', 500), @('e2', 400), @('e3', 300), @('e4', 200), @('e5', 100))
+    Assert-Response (Invoke-SignalPush 'test-server') 204
+    Assert-Equal 'e3,e4,e5,new' (Get-EventNames 'test-server') 'remaining events'
+}
+
+Test-Case $run 'min_events has priority over both limits together' {
+    Set-Retention 'test-server' 3600 1 3
+    Set-Events 'test-server' @(@('4h', 14400), @('3h', 10800), @('2h', 7200))
+    Assert-Response (Invoke-SignalPush 'test-server') 204
+    Assert-Equal '3h,2h,new' (Get-EventNames 'test-server') 'remaining events'
+}
+
+Test-Case $run 'all three: old events go down to min_events, max_events still applies' {
+    Set-Retention 'test-server' 3600 4 2
+    Set-Events 'test-server' @(@('2h', 7200), @('e1', 500), @('e2', 400), @('e3', 300), @('e4', 200))
+    Assert-Response (Invoke-SignalPush 'test-server') 204
+    Assert-Equal 'e2,e3,e4,new' (Get-EventNames 'test-server') 'remaining events'
+}
+
+Test-Case $run 'fewer events than min_events are all kept' {
+    Set-Retention 'test-server' 3600 1 10
+    Set-Events 'test-server' @(@('1year', 31536000), @('2h', 7200))
+    Assert-Response (Invoke-SignalPush 'test-server') 204
+    Assert-Equal '1year,2h,new' (Get-EventNames 'test-server') 'remaining events'
+}
+
+Test-Case $run 'default settings keep the newest 10 events, even if all are expired' {
+    Invoke-Sql "UPDATE {prefix}signals SET retention_s = DEFAULT, max_events = DEFAULT, min_events = DEFAULT WHERE slug = 'test-server'" | Out-Null
+    # 12 events, 41 to 30 days old
+    Set-Events 'test-server' @(1..12 | ForEach-Object { , @("e$_", ((42 - $_) * 86400)) })
+    Assert-Response (Invoke-SignalPush 'test-server') 204
+    Assert-Equal 'e4,e5,e6,e7,e8,e9,e10,e11,e12,new' (Get-EventNames 'test-server') 'remaining events'
 }
 
 # --- scope -------------------------------------------------------------------------

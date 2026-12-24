@@ -39,11 +39,33 @@ VALUES
   a bit more than 4 weeks of one event per hour (28 × 24 = 672), so for an hourly source `retention_s` applies first.
   A source pushing more often, e.g. every 5 minutes, reaches `max_events` first (after about 3.5 days).
   Either value can be `NULL` for no limit.
+* `min_events` -- this many of the signal's newest events are always kept, even if `retention_s` or `max_events` would delete them.
+  Defaults to `10`, so rarely reporting signals keep some history. `0` to disable.
 
 Old events are deleted whenever the signal receives a new event (see [../src/push.php](../src/push.php)).
-A signal that no longer receives events keeps its last events, at most `max_events` of them.
+A signal that no longer receives events keeps all events it had after its last push.
 
 `last_status` and `last_event_at` are left at their defaults (`0` and `NULL`): the signal shows black until its source pushes the first event.
+
+## Migrations
+
+[schema.sql](./schema.sql) is for new installations and always up to date.
+Existing tables are updated with the scripts in [migrations](./migrations), in the order of their names.
+They keep all data. Back up the tables first anyway, e.g. with phpMyAdmin's export.
+
+| Script | Change |
+|--------|--------|
+| [001-min-events.sql](./migrations/001-min-events.sql) | adds `min_events` to the signals table |
+
+Run a migration **before** uploading the PHP code that needs it, using the admin login:
+
+```powershell
+# local database
+.\host\sql\render.ps1 .\host\sql\migrations\001-min-events.sql | docker exec -i sgr-statuslight-mysql mariadb -usgrdbuser -psgrdbpassword statuslight
+
+# production: print the SQL to paste into phpMyAdmin; use the production table prefix
+.\host\sql\render.ps1 .\host\sql\migrations\001-min-events.sql -Prefix sl_
+```
 
 ## Table Prefix
 

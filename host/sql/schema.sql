@@ -18,9 +18,10 @@ CREATE TABLE {prefix}signals (
   timeout2_s       INT UNSIGNED     NULL COMMENT 'seconds since last event, > timeout1_s',
   timeout2_status  TINYINT UNSIGNED NULL,
 
-  -- retention of the signal's events in {prefix}events; NULL = no limit
+  -- retention of the signal's events in {prefix}events; NULL = no limit; min_events has priority
   retention_s      INT UNSIGNED     NULL DEFAULT 2419200 COMMENT 'seconds to keep events; default 4 weeks',
   max_events       INT UNSIGNED     NULL DEFAULT 1000 COMMENT 'events to keep at most',
+  min_events       INT UNSIGNED     NOT NULL DEFAULT 10 COMMENT 'newest events to always keep',
 
   -- latest state, denormalized from {prefix}events
   last_status      TINYINT UNSIGNED NOT NULL DEFAULT 0,
@@ -37,7 +38,7 @@ CREATE TABLE {prefix}signals (
   CONSTRAINT ck_retention CHECK ((retention_s IS NULL OR retention_s > 0) AND (max_events IS NULL OR max_events > 0))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
--- History of pushed events (pruned per signal, see retention_s and max_events)
+-- History of pushed events (pruned per signal, see retention_s, max_events and min_events)
 CREATE TABLE {prefix}events (
   id           BIGINT UNSIGNED  NOT NULL AUTO_INCREMENT,
   signal_id    INT UNSIGNED     NOT NULL,
