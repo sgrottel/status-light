@@ -32,6 +32,10 @@ This project's implementations usually will not pull and collect information.
 When evaluating a signal's status, the time the last status signal event was pushed into the storage is important as well.
 Missing status signal events can change the reported status from the last pushed status, e.g. when a device is no longer sending in status, its signal can change to yellow (a warning) or red (an error), to call for attention and investigation.
 
+## Integration
+Status Light™ can be shown in home screen and lock screen widgets on Android, iPad, and iPhone, using free third-party apps.
+See [Integration.md](./Integration.md) for instructions.
+
 ## Alternatives
 This project is specifically aiming for the minimal display use case in small to medium-scale scenarios.
 It might not be what you are looking for.
